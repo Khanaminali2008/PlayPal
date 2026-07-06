@@ -1,0 +1,129 @@
+warning: in the working copy of 'lib/app/app.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/app/router.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/app/routes.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/features/auth/presentation/screens/login_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/features/auth/presentation/screens/signup_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/features/bookings/presentation/screens/bookings_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/features/matches/presentation/screens/matches_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/features/owner_dashboard/presentation/screens/owner_dashboard_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/features/profile/presentation/screens/profile_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/features/teams/presentation/screens/teams_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/features/venues/presentation/screens/venues_screen.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'lib/main.dart', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'pubspec.lock', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'pubspec.yaml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'test/widget_test.dart', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/lib/app/app.dart b/lib/app/app.dart[m
+[1mindex 22acded..101d67b 100644[m
+[1m--- a/lib/app/app.dart[m
+[1m+++ b/lib/app/app.dart[m
+[36m@@ -14,6 +14,8 @@[m [mclass PlayPalApp extends ConsumerWidget {[m
+ [m
+   @override[m
+   Widget build(BuildContext context, WidgetRef ref) {[m
+[32m+[m[32m    final router = ref.watch(routerProvider);[m
+[32m+[m
+     return MaterialApp.router([m
+       title: 'PlayPal',[m
+       debugShowCheckedModeBanner: false,[m
+[36m@@ -24,7 +26,7 @@[m [mclass PlayPalApp extends ConsumerWidget {[m
+       themeMode: ThemeMode.system,[m
+ [m
+       // GoRouter[m
+[31m-      routerConfig: appRouter,[m
+[32m+[m[32m      routerConfig: router,[m
+     );[m
+   }[m
+ }[m
+[1mdiff --git a/lib/app/router.dart b/lib/app/router.dart[m
+[1mindex 6c3ecac..7816545 100644[m
+[1m--- a/lib/app/router.dart[m
+[1m+++ b/lib/app/router.dart[m
+[36m@@ -1,69 +1,376 @@[m
+[32m+[m[32mimport 'dart:async';[m
+[32m+[m
+[32m+[m[32mimport 'package:flutter/material.dart';[m
+[32m+[m[32mimport 'package:flutter_riverpod/flutter_riverpod.dart';[m
+ import 'package:go_router/go_router.dart';[m
+ [m
+[32m+[m[32mimport '../features/auth/presentation/providers/auth_provider.dart';[m
+[32m+[m[32mimport '../features/auth/presentation/screens/auth_wrapper_screen.dart';[m
+[32m+[m[32mimport '../features/auth/presentation/screens/forgot_password_screen.dart';[m
+ import '../features/auth/presentation/screens/login_screen.dart';[m
+ import '../features/auth/presentation/screens/signup_screen.dart';[m
+[32m+[m[32mimport '../features/bookings/domain/entities/booking.dart' as booking_entity;[m
+[32m+[m[32mimport '../features/bookings/presentation/screens/booking_detail_screen.dart';[m
+ import '../features/bookings/presentation/screens/bookings_screen.dart';[m
+[32m+[m[32mimport '../features/bookings/presentation/screens/slots_screen.dart';[m
+[32m+[m[32mimport '../features/matches/domain/entities/match.dart' as match_entity;[m
+[32m+[m[32mimport '../features/matches/presentation/screens/create_match_screen.dart';[m
+[32m+[m[32mimport '../features/matches/presentation/screens/match_detail_screen.dart';[m
+ import '../features/matches/presentation/screens/matches_screen.dart';[m
+ import '../features/owner_dashboard/presentation/screens/owner_dashboard_screen.dart';[m
+[32m+[m[32mimport '../features/profile/domain/entities/profile.dart';[m
+[32m+[m[32mimport '../features/profile/domain/entities/user_sport.dart';[m
+[32m+[m[32mimport '../features/profile/presentation/screens/add_sport_screen.dart';[m
+[32m+[m[32mimport '../features/profile/presentation/screens/edit_profile_screen.dart';[m
+ import '../features/profile/presentation/screens/profile_screen.dart';[m
+[32m+[m[32mimport '../features/teams/domain/entities/team.dart' as team_entity;[m
+[32m+[m[32mimport '../features/teams/presentation/screens/create_team_screen.dart';[m
+[32m+[m[32mimport '../features/teams/presentation/screens/team_detail_screen.dart';[m
+ import '../features/teams/presentation/screens/teams_screen.dart';[m
+[32m+[m[32mimport '../features/venues/presentation/screens/venue_detail_screen.dart';[m
+ import '../features/venues/presentation/screens/venues_screen.dart';[m
+ import 'routes.dart';[m
+[32m+[m[32mimport 'shell_scaffold.dart';[m
+[32m+[m
+[32m+[m[32m// ── Auth stream listenable ───────────────────────────────────────────────────[m
+[32m+[m
+[32m+[m[32m/// Converts a [Stream] into a [Listenable] so GoRouter can refresh route[m
+[32m+[m[32m/// evaluation whenever the auth state stream emits a new value.[m
+[32m+[m[32mclass GoRouterRefreshStream extends ChangeNotifier {[m
+[32m+[m[32m  GoRouterRefreshStream(Stream<dynamic> stream) {[m
+[32m+[m[32m    notifyListeners();[m
+[32m+[m[32m    _subscription = stream.asBroadcastStream().listen([m
+[32m+[m[32m          (_) => notifyListeners(),[m
+[32m+[m[32m        );[m
+[32m+[m[32m  }[m
+[32m+[m
+[32m+[m[32m  late final StreamSubscription<dynamic> _subscription;[m
+ [m
+[31m-/// The application's GoRouter instance.[m
+[32m+[m[32m  @override[m
+[32m+[m[32m  void dispose() {[m
+[32m+[m[32m    _subscription.cancel();[m
+[32m+[m[32m    super.dispose();[m
+[32m+[m[32m  }[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m// ── Router ───────────────────────────────────────────────────────────────────[m
+[32m+[m
+[32m+[m[32m/// Reactive [GoRouter] instance provided through Riverpod.[m
+ ///[m
+[31m-/// All route paths are defined in [AppRoutes].[m
+[31m-/// Auth guards and redirects will be added in the auth prompt.[m
+[31m-final GoRouter appRouter = GoRouter([m
+[31m-  initialLocation: AppRoutes.login,[m
+[31m-  debugLogDiagnostics: true,[m
+[31m-  routes: [[m
+[31m-    // ── Auth ────────────────────────────────────────────────────────────────[m
+[31m-    GoRoute([m
+[31m-      path: AppRoutes.login,[m
+[31m-      name: 'login',[m
+[31m-      builder: (context, state) => const LoginScreen(),[m
+[31m-    ),[m
+[31m-    GoRoute([m
+[31m-      path: AppRoutes.signup,[m
+[31m-      name: 'signup',[m
+[31m-      builder: (context, state) => const SignupScreen(),[m
+[31m-    ),[m
+[32m+[m[32m/// ### Route structure[m
+[32m+[m[32m/// ```[m
+[32m+[m[32m/// /                        → AuthWrapperScreen (splash)[m
+[32m+[m[32m/// /login                   → LoginScreen[m
+[32m+[m[32m/// /signup                  → SignupScreen[m
+[32m+[m[32m/// /forgot-password         → ForgotPasswordScreen[m
+[32m+[m[32m/// /owner-dashboard         → OwnerDashboardScreen  (protected)[m
+[32m+[m[32m/// [StatefulShellRoute]     → ShellScaffold with NavigationBar[m
+[32m+[m[32m///   branch 0: /venues      → VenuesScreen[m
+[32m+[m

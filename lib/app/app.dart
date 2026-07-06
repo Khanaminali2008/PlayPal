@@ -14,6 +14,8 @@ class PlayPalApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final router = ref.watch(routerProvider);
+
     return MaterialApp.router(
       title: 'PlayPal',
       debugShowCheckedModeBanner: false,
@@ -24,7 +26,7 @@ class PlayPalApp extends ConsumerWidget {
       themeMode: ThemeMode.system,
 
       // GoRouter
-      routerConfig: appRouter,
+      routerConfig: router,
     );
   }
 }

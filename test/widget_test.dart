@@ -1,30 +1,61 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
 
-import 'package:play_pal/main.dart';
+import 'package:play_pal/app/app.dart';
+import 'package:play_pal/features/auth/domain/entities/auth_user.dart';
+import 'package:play_pal/features/auth/domain/repositories/auth_repository.dart';
+import 'package:play_pal/features/auth/presentation/providers/auth_provider.dart';
+import 'package:play_pal/core/errors/failures.dart';
+
+class MockAuthRepository implements AuthRepository {
+  @override
+  Stream<AuthUser?> getAuthStateChanges() => Stream.value(null);
+
+  @override
+  Future<Either<Failure, AuthUser?>> getCurrentUser() async => const Right(null);
+
+  @override
+  Future<Either<Failure, AuthUser>> login({
+    required String email,
+    required String password,
+  }) async {
+    return const Left(AuthFailure('Mock login'));
+  }
+
+  @override
+  Future<Either<Failure, void>> logout() async => const Right(null);
+
+  @override
+  Future<Either<Failure, void>> resetPassword({
+    required String email,
+  }) async => const Right(null);
+
+  @override
+  Future<Either<Failure, AuthUser>> signUp({
+    required String email,
+    required String password,
+  }) async {
+    return const Left(AuthFailure('Mock signup'));
+  }
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('App loads and displays login screen controls', (WidgetTester tester) async {
+    // Build our app with mocked auth repository to avoid Supabase initialization error
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+        ],
+        child: const PlayPalApp(),
+      ),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    // Let the router redirect settle
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Verify that the login screen is displayed and contains the Log In button.
+    expect(find.text('Log In'), findsOneWidget);
   });
 }
