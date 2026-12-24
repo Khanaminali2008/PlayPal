@@ -18,6 +18,20 @@ class AppConstants {
   static const String secureTokenKey = 'secure_auth_token';
   static const String themeModeKey = 'app_theme_mode';
   static const String cachedProfileKey = 'cached_user_profile';
+  static const String pendingVerificationEmailKey =
+      'pending_verification_email';
+  static const String pendingVerificationNameKey =
+      'pending_verification_full_name';
+
+  // Auth Deep Link Configuration
+  static const String authRedirectScheme = 'playpal';
+  static const String authRedirectHost = 'auth-callback';
+  static const String authRedirectUrl =
+      '$authRedirectScheme://$authRedirectHost';
+
+  // Auth Verification Timing
+  static const Duration resendCooldownDuration = Duration(seconds: 60);
+  static const Duration initialResendCooldownDuration = Duration(seconds: 30);
 
   // Timeouts
   static const Duration networkTimeout = Duration(seconds: 15);

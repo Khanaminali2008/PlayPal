@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-import '../../../../app/theme.dart';
-import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/entities/profile.dart';
 import '../providers/profile_provider.dart';
 
-/// Screen for editing the user's profile (full name, phone, city).
-///
-/// Receives the current [Profile?] as [GoRouter] `extra`.
+/// Screen for editing the user's profile — PlayPal design.
 class EditProfileScreen extends ConsumerStatefulWidget {
   final Profile? initialProfile;
 
@@ -18,39 +18,18 @@ class EditProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
-class _EditProfileScreenState extends ConsumerState<EditProfileScreen>
-    with SingleTickerProviderStateMixin {
+class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   late final TextEditingController _cityController;
 
-  late final AnimationController _animController;
-  late final Animation<double> _fadeAnimation;
-  late final Animation<Offset> _slideAnimation;
-
   @override
   void initState() {
     super.initState();
-
-    _nameController =
-        TextEditingController(text: widget.initialProfile?.fullName ?? '');
-    _phoneController =
-        TextEditingController(text: widget.initialProfile?.phone ?? '');
-    _cityController =
-        TextEditingController(text: widget.initialProfile?.city ?? '');
-
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 450),
-    );
-    _fadeAnimation =
-        CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.06),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _animController, curve: Curves.easeOut));
-    _animController.forward();
+    _nameController = TextEditingController(text: widget.initialProfile?.fullName ?? '');
+    _phoneController = TextEditingController(text: widget.initialProfile?.phone ?? '');
+    _cityController = TextEditingController(text: widget.initialProfile?.city ?? '');
   }
 
   @override
@@ -58,7 +37,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen>
     _nameController.dispose();
     _phoneController.dispose();
     _cityController.dispose();
-    _animController.dispose();
     super.dispose();
   }
 
@@ -82,291 +60,258 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen>
     if (!mounted) return;
 
     if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Profile saved!'),
-          backgroundColor: AppTheme.primaryTeal,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      );
-      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('Profile saved!'),
+        backgroundColor: AppColors.primary,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ));
+      context.pop();
     } else {
       final error = ref.read(profileControllerProvider).error;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error?.toString() ?? 'Failed to save profile.'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(error?.toString() ?? 'Failed to save profile.'),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(profileControllerProvider);
-    final isSaving = controller.isLoading;
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final isLoading = ref.watch(profileControllerProvider).isLoading;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: theme.scaffoldBackgroundColor,
+        backgroundColor: Colors.white,
         elevation: 0,
-        title: Text('Edit Profile', style: theme.textTheme.titleLarge),
+        scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+          onPressed: () => context.pop(),
+        ),
+        title: Text(
+          'Edit Profile',
+          style: GoogleFonts.inter(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: TextButton(
-              onPressed: isSaving ? null : _save,
-              child: isSaving
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: cs.primary,
-                      ),
-                    )
-                  : Text(
-                      'Save',
-                      style: TextStyle(
-                        color: cs.primary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                      ),
-                    ),
+          TextButton(
+            onPressed: isLoading ? null : _save,
+            child: Text(
+              'Save',
+              style: GoogleFonts.inter(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: isLoading ? AppColors.textHint : AppColors.primary,
+              ),
             ),
           ),
         ],
       ),
-      body: FadeTransition(
-        opacity: _fadeAnimation,
-        child: SlideTransition(
-          position: _slideAnimation,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+          children: [
+            // ── Avatar section ──────────────────────────────────────────────
+            Center(
+              child: Stack(
+                alignment: Alignment.center,
                 children: [
-                  // Avatar preview
-                  Center(
-                    child: _AvatarPreview(nameController: _nameController),
+                  CircleAvatar(
+                    radius: 40,
+                    backgroundColor: AppColors.primary,
+                    child: Text(
+                      _nameController.text.isNotEmpty
+                          ? _nameController.text[0].toUpperCase()
+                          : '?',
+                      style: GoogleFonts.inter(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 32),
-
-                  // Section label
-                  _SectionLabel(label: 'Personal Info', theme: theme),
-                  const SizedBox(height: 14),
-
-                  // Full Name
-                  _ProfileField(
-                    id: 'edit_profile_name',
-                    controller: _nameController,
-                    label: 'Full Name',
-                    hint: 'e.g. Alex Johnson',
-                    icon: Icons.person_rounded,
-                    keyboardType: TextInputType.name,
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty) {
-                        return 'Please enter your full name';
-                      }
-                      return null;
-                    },
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Phone
-                  _ProfileField(
-                    id: 'edit_profile_phone',
-                    controller: _phoneController,
-                    label: 'Phone',
-                    hint: 'e.g. +91 9876543210',
-                    icon: Icons.phone_rounded,
-                    keyboardType: TextInputType.phone,
-                    validator: (v) {
-                      if (v != null && v.trim().isNotEmpty) {
-                        final digits = v.replaceAll(RegExp(r'\D'), '');
-                        if (digits.length < 7) {
-                          return 'Enter a valid phone number';
-                        }
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 14),
-
-                  // City
-                  _ProfileField(
-                    id: 'edit_profile_city',
-                    controller: _cityController,
-                    label: 'City',
-                    hint: 'e.g. Mumbai',
-                    icon: Icons.location_city_rounded,
-                    keyboardType: TextInputType.text,
-                  ),
-
-                  const SizedBox(height: 32),
-
-                  // Save button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton(
-                      onPressed: isSaving ? null : _save,
-                      child: isSaving
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Save Profile'),
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.camera_alt_rounded,
+                          size: 14, color: Colors.white),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Sub-widgets ────────────────────────────────────────────────────────────────
-
-class _AvatarPreview extends StatefulWidget {
-  final TextEditingController nameController;
-
-  const _AvatarPreview({required this.nameController});
-
-  @override
-  State<_AvatarPreview> createState() => _AvatarPreviewState();
-}
-
-class _AvatarPreviewState extends State<_AvatarPreview> {
-  @override
-  void initState() {
-    super.initState();
-    widget.nameController.addListener(_rebuild);
-  }
-
-  void _rebuild() => setState(() {});
-
-  @override
-  void dispose() {
-    widget.nameController.removeListener(_rebuild);
-    super.dispose();
-  }
-
-  String _initials() {
-    final text = widget.nameController.text.trim();
-    if (text.isEmpty) return '';
-    final parts = text.split(RegExp(r'\s+'));
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return '${parts[0][0]}${parts[parts.length - 1][0]}'.toUpperCase();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final initials = _initials();
-    return Container(
-      width: 88,
-      height: 88,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [AppTheme.primaryTeal, Color(0xFF0F766E)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Center(
-        child: initials.isEmpty
-            ? const Icon(Icons.person_rounded, color: Colors.white, size: 44)
-            : Text(
-                initials,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1,
-                ),
+            const SizedBox(height: 8),
+            Center(
+              child: Text(
+                'Tap to change photo',
+                style: GoogleFonts.inter(fontSize: 12, color: AppColors.textHint),
               ),
+            ),
+            const SizedBox(height: 28),
+
+            // ── Full Name ───────────────────────────────────────────────────
+            const _FieldLabel(label: 'Full Name'),
+            const SizedBox(height: 6),
+            _AppTextField(
+              controller: _nameController,
+              hint: 'Your full name',
+              prefixIcon: Icons.person_rounded,
+              onChanged: (_) => setState(() {}),
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) return 'Please enter your name.';
+                return null;
+              },
+            ),
+            const SizedBox(height: 20),
+
+            // ── Phone ───────────────────────────────────────────────────────
+            const _FieldLabel(label: 'Phone'),
+            const SizedBox(height: 6),
+            _AppTextField(
+              controller: _phoneController,
+              hint: 'e.g. +92 300 1234567',
+              prefixIcon: Icons.phone_rounded,
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: 20),
+
+            // ── City ────────────────────────────────────────────────────────
+            const _FieldLabel(label: 'City'),
+            const SizedBox(height: 6),
+            _AppTextField(
+              controller: _cityController,
+              hint: 'e.g. Karachi',
+              prefixIcon: Icons.location_on_rounded,
+            ),
+            const SizedBox(height: 32),
+
+            // ── Save button ─────────────────────────────────────────────────
+            SizedBox(
+              height: 52,
+              child: ElevatedButton(
+                onPressed: isLoading ? null : _save,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  disabledBackgroundColor: const Color(0xFFCCCCCC),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  elevation: 0,
+                ),
+                child: isLoading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2.5, color: Colors.white),
+                      )
+                    : Text(
+                        'Save Changes',
+                        style: GoogleFonts.inter(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  final String label;
-  final ThemeData theme;
+// ── Shared form widgets ───────────────────────────────────────────────────────
 
-  const _SectionLabel({required this.label, required this.theme});
+class _FieldLabel extends StatelessWidget {
+  final String label;
+  const _FieldLabel({required this.label});
 
   @override
   Widget build(BuildContext context) {
     return Text(
       label,
-      style: theme.textTheme.bodySmall?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-        color: Theme.of(context).colorScheme.onSurface.withOpacity(0.5),
+      style: GoogleFonts.inter(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textSecondary,
       ),
     );
   }
 }
 
-class _ProfileField extends StatelessWidget {
-  final String id;
+class _AppTextField extends StatelessWidget {
   final TextEditingController controller;
-  final String label;
   final String hint;
-  final IconData icon;
+  final IconData prefixIcon;
   final TextInputType keyboardType;
+  final ValueChanged<String>? onChanged;
   final String? Function(String?)? validator;
-  final void Function(String)? onChanged;
 
-  const _ProfileField({
-    required this.id,
+  const _AppTextField({
     required this.controller,
-    required this.label,
     required this.hint,
-    required this.icon,
+    required this.prefixIcon,
     this.keyboardType = TextInputType.text,
-    this.validator,
     this.onChanged,
+    this.validator,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-
     return TextFormField(
-      key: ValueKey(id),
       controller: controller,
+      maxLines: 1,
       keyboardType: keyboardType,
-      validator: validator,
+
       onChanged: onChanged,
+      validator: validator,
+      style: GoogleFonts.inter(fontSize: 14, color: AppColors.textPrimary),
       decoration: InputDecoration(
-        labelText: label,
         hintText: hint,
-        prefixIcon: Icon(icon, color: cs.primary, size: 20),
+        hintStyle: GoogleFonts.inter(fontSize: 14, color: AppColors.textHint),
+        prefixIcon: Icon(prefixIcon, size: 18, color: AppColors.textHint),
+        filled: true,
+        fillColor: const Color(0xFFFAFAFA),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+        ),
       ),
     );
   }

@@ -14,7 +14,7 @@ CREATE TYPE skill_level AS ENUM (
 CREATE TABLE IF NOT EXISTS profiles (
   id          UUID PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
   full_name   TEXT,
-  phone       TEXT,
+  phone       TEXT,  
   city        TEXT,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()

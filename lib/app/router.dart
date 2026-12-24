@@ -1,11 +1,11 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/auth/presentation/providers/auth_provider.dart';
 import '../features/auth/presentation/screens/auth_wrapper_screen.dart';
+import '../features/auth/presentation/screens/complete_profile_screen.dart';
+import '../features/auth/presentation/screens/email_verification_screen.dart';
 import '../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/auth/presentation/screens/signup_screen.dart';
@@ -32,25 +32,13 @@ import '../features/venues/presentation/screens/venues_screen.dart';
 import 'routes.dart';
 import 'shell_scaffold.dart';
 
-// ── Auth stream listenable ───────────────────────────────────────────────────
+// ── Reactive GoRouter refresh listenable ─────────────────────────────────────
 
-/// Converts a [Stream] into a [Listenable] so GoRouter can refresh route
-/// evaluation whenever the auth state stream emits a new value.
-class GoRouterRefreshStream extends ChangeNotifier {
-  GoRouterRefreshStream(Stream<dynamic> stream) {
-    notifyListeners();
-    _subscription = stream.asBroadcastStream().listen(
-          (_) => notifyListeners(),
-        );
-  }
-
-  late final StreamSubscription<dynamic> _subscription;
-
-  @override
-  void dispose() {
-    _subscription.cancel();
-    super.dispose();
-  }
+/// Bridges Riverpod auth, verification, and onboarding providers to GoRouter's
+/// [GoRouter.refreshListenable] without rebuilding the [GoRouter] instance on
+/// every state change.
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
 }
 
 // ── Router ───────────────────────────────────────────────────────────────────
@@ -59,9 +47,12 @@ class GoRouterRefreshStream extends ChangeNotifier {
 ///
 /// ### Route structure
 /// ```
-/// /                        → AuthWrapperScreen (splash)
+/// /                        → AuthWrapperScreen (splash / session restore)
 /// /login                   → LoginScreen
 /// /signup                  → SignupScreen
+/// /verify-email            → EmailVerificationScreen
+/// /auth-callback           → AuthWrapperScreen (fallback deep-link landing)
+/// /onboarding              → CompleteProfileScreen (verified, profile setup)
 /// /forgot-password         → ForgotPasswordScreen
 /// /owner-dashboard         → OwnerDashboardScreen  (protected)
 /// [StatefulShellRoute]     → ShellScaffold with NavigationBar
@@ -81,52 +72,120 @@ class GoRouterRefreshStream extends ChangeNotifier {
 ///             /profile/add-sport
 /// ```
 ///
-/// ### Auth redirect logic
+/// ### Auth & verification redirect logic
 /// 1. **Loading** — session restoration in progress → hold on `/` (splash).
-/// 2. **Not logged in** — any protected path → redirect to `/login`.
-/// 3. **Logged in** — any public/auth path → redirect to `/venues`.
+/// 2. **Not logged in** — protected paths redirect to `/login`; splash resumes
+///    `/verify-email` if a pending signup verification exists, else `/login`.
+/// 3. **Logged in, email unverified** — block protected paths and route to
+///    `/verify-email`.
+/// 4. **Logged in, email verified, needs onboarding** — route to `/onboarding`
+///    (while allowing `/verify-email` to show its brief verified confirmation).
+/// 5. **Logged in, verified, onboarding complete** — route away from public
+///    auth/splash/onboarding paths to `/venues`.
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authStateProvider);
+  final refreshNotifier = _RouterRefreshNotifier();
 
-  return GoRouter(
+  // Keep deep-link callback error listener active from startup.
+  ref.listen(authCallbackErrorProvider, (_, __) {
+    refreshNotifier.refresh();
+  });
+
+  ref.listen(authStateProvider, (_, __) {
+    refreshNotifier.refresh();
+  });
+
+  ref.listen(pendingVerificationProvider, (_, __) {
+    refreshNotifier.refresh();
+  });
+
+  ref.listen(onboardingStatusProvider, (_, __) {
+    refreshNotifier.refresh();
+  });
+
+  final router = GoRouter(
     initialLocation: AppRoutes.splash,
-    debugLogDiagnostics: true,
-
-    // Triggers redirect re-evaluation on every auth stream emission.
-    refreshListenable: GoRouterRefreshStream(
-      ref.watch(getAuthStateChangesUseCaseProvider).call(),
-    ),
+    debugLogDiagnostics: false,
+    refreshListenable: refreshNotifier,
 
     // ── Global redirect guard ───────────────────────────────────────────────
     redirect: (BuildContext context, GoRouterState state) {
-      // 1. Session still loading — stay on splash.
+      final authState = ref.read(authStateProvider);
+      final loc = state.matchedLocation;
+
+      // 1. Session still restoring — hold on splash / callback screen.
       if (authState.isLoading) {
-        return state.matchedLocation == AppRoutes.splash
+        return (loc == AppRoutes.splash || loc == AppRoutes.authCallback)
             ? null
             : AppRoutes.splash;
       }
 
       final user = authState.valueOrNull;
-      final loc = state.matchedLocation;
 
-      final isPublic = loc == AppRoutes.splash ||
-          loc == AppRoutes.login ||
+      final isPublicAuthRoute = loc == AppRoutes.login ||
           loc == AppRoutes.signup ||
-          loc == AppRoutes.forgotPassword;
+          loc == AppRoutes.forgotPassword ||
+          loc == AppRoutes.verifyEmail ||
+          loc == AppRoutes.authCallback;
 
       // 2. Not logged in → enforce authentication.
       if (user == null) {
-        // Redirect to login from any protected route (and from splash).
-        if (!isPublic || loc == AppRoutes.splash) {
+        if (loc == AppRoutes.splash || loc == AppRoutes.authCallback) {
+          final pendingAsync = ref.read(pendingVerificationProvider);
+          if (pendingAsync.isLoading) {
+            return loc == AppRoutes.splash ? null : AppRoutes.splash;
+          }
+          if (pendingAsync.valueOrNull != null) {
+            return AppRoutes.verifyEmail;
+          }
+          return AppRoutes.login;
+        }
+
+        if (!isPublicAuthRoute) {
           return AppRoutes.login;
         }
         return null;
       }
 
-      // 3. Logged in → leave auth/splash screens.
-      if (isPublic) return AppRoutes.venues;
+      // 3. Session exists, but email is NOT confirmed → block protected app.
+      if (!user.isEmailVerified) {
+        if (loc == AppRoutes.verifyEmail || loc == AppRoutes.login) {
+          return null;
+        }
+        return AppRoutes.verifyEmail;
+      }
 
-      return null; // no redirect needed
+      // 4. Verified user currently watching EmailVerificationScreen → let the
+      //    screen display its verified checkmark before smoothly navigating.
+      if (loc == AppRoutes.verifyEmail) {
+        return null;
+      }
+
+      // 5. Verified user → check whether initial profile setup is required.
+      final onboardingState = ref.read(onboardingStatusProvider);
+      if (onboardingState.isLoading) {
+        if (loc == AppRoutes.splash ||
+            loc == AppRoutes.onboarding ||
+            loc == AppRoutes.authCallback) {
+          return null;
+        }
+        return AppRoutes.splash;
+      }
+
+      final needsOnboarding =
+          onboardingState.valueOrNull == OnboardingStatus.needsOnboarding;
+
+      if (needsOnboarding) {
+        return loc == AppRoutes.onboarding ? null : AppRoutes.onboarding;
+      }
+
+      // 6. Verified and onboarded → leave auth/splash/onboarding screens.
+      if (loc == AppRoutes.splash ||
+          loc == AppRoutes.onboarding ||
+          isPublicAuthRoute) {
+        return AppRoutes.venues;
+      }
+
+      return null;
     },
 
     // ── Unknown-route handler ───────────────────────────────────────────────
@@ -155,10 +214,15 @@ final routerProvider = Provider<GoRouter>((ref) {
     ),
 
     routes: [
-      // ── Splash ─────────────────────────────────────────────────────────────
+      // ── Splash & Deep-Link Callback Fallback ───────────────────────────────
       GoRoute(
         path: AppRoutes.splash,
         name: 'splash',
+        builder: (context, state) => const AuthWrapperScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.authCallback,
+        name: 'auth-callback',
         builder: (context, state) => const AuthWrapperScreen(),
       ),
 
@@ -166,7 +230,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.login,
         name: 'login',
-        builder: (context, state) => const LoginScreen(),
+        builder: (context, state) {
+          final args = state.extra as Map<String, dynamic>?;
+          return LoginScreen(
+            initialEmail: args?['email'] as String?,
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.signup,
@@ -174,9 +243,36 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SignupScreen(),
       ),
       GoRoute(
+        path: AppRoutes.verifyEmail,
+        name: 'verify-email',
+        builder: (context, state) {
+          final args = state.extra as Map<String, dynamic>?;
+          return EmailVerificationScreen(
+            email: args?['email'] as String?,
+            fullName: args?['fullName'] as String?,
+            justSignedUp: args?['justSignedUp'] as bool? ?? false,
+          );
+        },
+      ),
+      GoRoute(
         path: AppRoutes.forgotPassword,
         name: 'forgot-password',
         builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+
+      // ── Post-Verification Onboarding (authenticated, no shell) ──────────────
+      GoRoute(
+        path: AppRoutes.onboarding,
+        name: 'onboarding',
+        builder: (context, state) {
+          final args = state.extra as Map<String, dynamic>?;
+          final hasPending =
+              ref.read(pendingVerificationProvider).valueOrNull != null;
+          return CompleteProfileScreen(
+            justVerified: (args?['justVerified'] as bool?) ?? hasPending,
+            initialFullName: args?['fullName'] as String?,
+          );
+        },
       ),
 
       // ── Owner Dashboard (protected, no shell — full-screen role view) ───────
@@ -257,8 +353,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: ':matchId',
                     name: 'match-detail',
                     builder: (context, state) {
-                      final match =
-                          state.extra as match_entity.Match?;
+                      final match = state.extra as match_entity.Match?;
                       if (match == null) {
                         return const Scaffold(
                           body: Center(
@@ -293,8 +388,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: ':teamId',
                     name: 'team-detail',
                     builder: (context, state) {
-                      final team =
-                          state.extra as team_entity.Team?;
+                      final team = state.extra as team_entity.Team?;
                       if (team == null) {
                         return const Scaffold(
                           body: Center(
@@ -323,8 +417,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: ':bookingId',
                     name: 'booking-detail',
                     builder: (context, state) {
-                      final booking =
-                          state.extra as booking_entity.Booking?;
+                      final booking = state.extra as booking_entity.Booking?;
                       if (booking == null) {
                         return const Scaffold(
                           body: Center(
@@ -373,4 +466,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+
+  ref.onDispose(() {
+    refreshNotifier.dispose();
+    router.dispose();
+  });
+
+  return router;
 });

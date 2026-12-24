@@ -22,14 +22,17 @@ class TeamModel extends Team {
   });
 
   factory TeamModel.fromJson(Map<String, dynamic> json) {
+    // Column compatibility:
+    //   Pre-migration: captain_id (no sport/description/city/max_members/is_open)
+    //   Post-migration: created_by + all extra columns
     return TeamModel(
       id: json['id'] as String,
-      createdBy: json['created_by'] as String,
+      createdBy: (json['created_by'] ?? json['captain_id']) as String? ?? '',
       name: json['name'] as String,
-      sport: json['sport'] as String,
+      sport: json['sport'] as String? ?? 'Other',
       description: json['description'] as String?,
       city: json['city'] as String?,
-      maxMembers: json['max_members'] as int,
+      maxMembers: json['max_members'] as int? ?? 15,
       isOpen: json['is_open'] as bool? ?? true,
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'] as String).toLocal()
@@ -53,15 +56,12 @@ class TeamModel extends Team {
   }
 
   /// Minimal payload for inserting a new team row.
+  /// NOTE: Only includes columns present in the current DB schema.
+  /// After migration, add sport, description, city, max_members, is_open.
   Map<String, dynamic> toInsertJson() {
     return {
-      'created_by': createdBy,
+      'captain_id': createdBy, // renamed to created_by by migration
       'name': name,
-      'sport': sport,
-      if (description != null) 'description': description,
-      if (city != null) 'city': city,
-      'max_members': maxMembers,
-      'is_open': isOpen,
     };
   }
 }

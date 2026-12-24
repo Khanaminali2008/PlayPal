@@ -1,16 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/routes.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/empty_state.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../domain/entities/match.dart';
 import '../providers/match_provider.dart';
 import '../widgets/match_card.dart';
 
-/// Main matches screen with two tabs:
-///   • Browse — all open/full matches
-///   • My Matches — matches the current user created or joined
+// ── Sport filter data ─────────────────────────────────────────────────────────
+
+const _sportFilters = [
+  ('🏆', 'All'),
+  ('⚽', 'Football'),
+  ('🏏', 'Cricket'),
+  ('🏸', 'Badminton'),
+  ('🏊', 'Swimming'),
+  ('🏃', 'Running'),
+  ('🏑', 'Hockey'),
+  ('🎾', 'Tennis'),
+  ('🏓', 'Table Tennis'),
+];
+
+/// Matches screen with Browse and My Matches tabs.
 class MatchesScreen extends ConsumerStatefulWidget {
   const MatchesScreen({super.key});
 
@@ -21,6 +35,7 @@ class MatchesScreen extends ConsumerStatefulWidget {
 class _MatchesScreenState extends ConsumerState<MatchesScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  int _selectedSport = 0;
 
   @override
   void initState() {
@@ -42,112 +57,183 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final userId = ref.watch(authStateProvider).valueOrNull?.id;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: const Color(0xFFF8F8F8),
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text(
           'Matches',
-          style: theme.textTheme.titleLarge
-              ?.copyWith(fontWeight: FontWeight.bold),
+          style: GoogleFonts.inter(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
             onPressed: _refreshAll,
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: cs.primary,
-          unselectedLabelColor: cs.onSurface.withValues(alpha: 0.5),
-          indicatorColor: cs.primary,
-          indicatorSize: TabBarIndicatorSize.label,
-          tabs: const [
-            Tab(text: 'Browse'),
-            Tab(text: 'My Matches'),
-          ],
-        ),
+        bottom: _buildTabBar(),
       ),
-
-      // FAB — create a new match
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
         onPressed: () => context.push(AppRoutes.createMatch),
-        backgroundColor: cs.primary,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Create Match'),
+        elevation: 2,
+        child: const Icon(Icons.add_rounded),
       ),
-
       body: TabBarView(
         controller: _tabController,
         children: [
-          // ── Browse tab ─────────────────────────────────────────────────
-          _BrowseTab(userId: userId),
-
-          // ── My Matches tab ─────────────────────────────────────────────
+          _BrowseTab(
+            userId: userId,
+            selectedSport: _selectedSport,
+            onSportChanged: (i) => setState(() => _selectedSport = i),
+          ),
           _MyMatchesTab(userId: userId),
         ],
       ),
     );
   }
+
+  PreferredSizeWidget _buildTabBar() {
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(44),
+      child: Container(
+        color: Colors.white,
+        child: TabBar(
+          controller: _tabController,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: AppColors.textSecondary,
+          indicatorColor: AppColors.primary,
+          indicatorWeight: 2,
+          indicatorSize: TabBarIndicatorSize.label,
+          labelStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
+          unselectedLabelStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500),
+          tabs: const [Tab(text: 'Browse'), Tab(text: 'My Matches')],
+        ),
+      ),
+    );
+  }
 }
 
-// ── Browse Tab ──────────────────────────────────────────────────────────────
+// ── Browse Tab ────────────────────────────────────────────────────────────────
 
 class _BrowseTab extends ConsumerWidget {
   final String? userId;
-  const _BrowseTab({required this.userId});
+  final int selectedSport;
+  final ValueChanged<int> onSportChanged;
+
+  const _BrowseTab({
+    required this.userId,
+    required this.selectedSport,
+    required this.onSportChanged,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final matchesAsync = ref.watch(openMatchesProvider);
 
-    return matchesAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => _ErrorView(
-        message: e.toString(),
-        onRetry: () => ref.invalidate(openMatchesProvider),
-      ),
-      data: (matches) {
-        if (matches.isEmpty) {
-          return const _EmptyState(
-            icon: Icons.sports_rounded,
-            message: 'No matches available',
-            subtitle: 'Be the first to create one!',
-          );
-        }
-        return RefreshIndicator(
-          onRefresh: () async => ref.invalidate(openMatchesProvider),
-          child: ListView.builder(
-            padding: const EdgeInsets.only(top: 8, bottom: 100),
-            itemCount: matches.length,
-            itemBuilder: (context, i) {
-              final match = matches[i];
-              return MatchCard(
-                match: match,
-                onTap: () => _openDetail(context, match),
+    return Column(
+      children: [
+        // Sport filter chips
+        Container(
+          color: Colors.white,
+          child: SizedBox(
+            height: 48,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              itemCount: _sportFilters.length,
+              itemBuilder: (_, i) {
+                final (emoji, name) = _sportFilters[i];
+                final isSelected = selectedSport == i;
+                return GestureDetector(
+                  onTap: () => onSportChanged(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    margin: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.primary : Colors.white,
+                      borderRadius: BorderRadius.circular(100),
+                      border: Border.all(
+                        color: isSelected ? AppColors.primary : const Color(0xFFE0E0E0),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(emoji, style: const TextStyle(fontSize: 13)),
+                        const SizedBox(width: 4),
+                        Text(
+                          name,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: isSelected ? Colors.white : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+
+        // Match list
+        Expanded(
+          child: matchesAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+            error: (e, _) => _ErrorView(
+              message: e.toString(),
+              onRetry: () => ref.invalidate(openMatchesProvider),
+            ),
+            data: (matches) {
+              if (matches.isEmpty) {
+                return const EmptyStateWidget(
+                  emoji: '⚽',
+                  title: 'No matches available',
+                  subtitle: 'Be the first to create one!',
+                );
+              }
+              return RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: () async => ref.invalidate(openMatchesProvider),
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                  itemCount: matches.length,
+                  itemBuilder: (_, i) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: MatchCard(
+                      match: matches[i],
+                      onTap: () => context.push(
+                        '${AppRoutes.matches}/${matches[i].id}',
+                        extra: matches[i],
+                      ),
+                    ),
+                  ),
+                ),
               );
             },
           ),
-        );
-      },
-    );
-  }
-
-  void _openDetail(BuildContext context, Match match) {
-    context.push(
-      '${AppRoutes.matches}/${match.id}',
-      extra: match,
+        ),
+      ],
     );
   }
 }
 
-// ── My Matches Tab ──────────────────────────────────────────────────────────
+// ── My Matches Tab ────────────────────────────────────────────────────────────
 
 class _MyMatchesTab extends ConsumerWidget {
   final String? userId;
@@ -162,87 +248,43 @@ class _MyMatchesTab extends ConsumerWidget {
     final matchesAsync = ref.watch(userMatchesProvider(userId!));
 
     return matchesAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
       error: (e, _) => _ErrorView(
         message: e.toString(),
         onRetry: () => ref.invalidate(userMatchesProvider(userId!)),
       ),
       data: (matches) {
         if (matches.isEmpty) {
-          return const _EmptyState(
-            icon: Icons.event_available_rounded,
-            message: 'No matches yet',
+          return const EmptyStateWidget(
+            emoji: '🏟️',
+            title: 'No matches yet',
             subtitle: 'Create or join a match to get started',
           );
         }
         return RefreshIndicator(
-          onRefresh: () async =>
-              ref.invalidate(userMatchesProvider(userId!)),
+          color: AppColors.primary,
+          onRefresh: () async => ref.invalidate(userMatchesProvider(userId!)),
           child: ListView.builder(
-            padding: const EdgeInsets.only(top: 8, bottom: 100),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             itemCount: matches.length,
-            itemBuilder: (context, i) {
-              final match = matches[i];
-              return MatchCard(
-                match: match,
-                onTap: () => _openDetail(context, match),
-              );
-            },
+            itemBuilder: (_, i) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: MatchCard(
+                match: matches[i],
+                onTap: () => context.push(
+                  '${AppRoutes.matches}/${matches[i].id}',
+                  extra: matches[i],
+                ),
+              ),
+            ),
           ),
         );
       },
     );
   }
-
-  void _openDetail(BuildContext context, Match match) {
-    context.push(
-      '${AppRoutes.matches}/${match.id}',
-      extra: match,
-    );
-  }
 }
 
-// ── Shared sub-widgets ───────────────────────────────────────────────────────
-
-class _EmptyState extends StatelessWidget {
-  final IconData icon;
-  final String message;
-  final String subtitle;
-
-  const _EmptyState({
-    required this.icon,
-    required this.message,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 64, color: cs.onSurface.withValues(alpha: 0.15)),
-          const SizedBox(height: 16),
-          Text(
-            message,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: cs.onSurface.withValues(alpha: 0.5),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: cs.onSurface.withValues(alpha: 0.3),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+// ── Shared error view ─────────────────────────────────────────────────────────
 
 class _ErrorView extends StatelessWidget {
   final String message;
@@ -251,25 +293,26 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline_rounded, size: 52, color: cs.error),
+            const Icon(Icons.error_outline_rounded, size: 52, color: AppColors.error),
             const SizedBox(height: 12),
-            Text(
-              message,
-              style: TextStyle(color: cs.error),
-              textAlign: TextAlign.center,
-            ),
+            Text(message,
+                style: GoogleFonts.inter(fontSize: 13, color: AppColors.error),
+                textAlign: TextAlign.center),
             const SizedBox(height: 20),
             OutlinedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Retry'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+              ),
             ),
           ],
         ),

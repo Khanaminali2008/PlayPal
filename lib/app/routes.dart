@@ -11,6 +11,9 @@ abstract final class AppRoutes {
   // ── Auth ──────────────────────────────────────────────────────────────────
   static const String login = '/login';
   static const String signup = '/signup';
+  static const String verifyEmail = '/verify-email';
+  static const String authCallback = '/auth-callback';
+  static const String onboarding = '/onboarding';
   static const String forgotPassword = '/forgot-password';
 
   // ── Main App ──────────────────────────────────────────────────────────────

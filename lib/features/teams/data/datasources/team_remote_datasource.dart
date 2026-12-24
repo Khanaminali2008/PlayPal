@@ -58,6 +58,8 @@ class TeamRemoteDataSourceImpl implements TeamRemoteDataSource {
   @override
   Future<List<TeamModel>> getTeamsByUser({required String userId}) async {
     // Fetch all team_member rows for this user to get their team IDs.
+    // Pre-migration: creator column in teams is 'captain_id'.
+    // Post-migration: renamed to 'created_by'.
     final memberRows = await _client
         .from('team_members')
         .select('team_id')
@@ -116,31 +118,28 @@ class TeamRemoteDataSourceImpl implements TeamRemoteDataSource {
     String? description,
     String? city,
   }) async {
-    // 1. Insert team row.
+    // Insert team using current DB column names (pre-migration).
+    // After migration: captain_id -> created_by, sport/max_members/is_open added.
     final teamData = await _client
         .from('teams')
         .insert({
-          'created_by': createdBy,
+          'captain_id': createdBy,   // renamed to created_by by migration
           'name': name,
-          'sport': sport,
-          if (description != null) 'description': description,
-          if (city != null) 'city': city,
-          'max_members': maxMembers,
-          'is_open': isOpen,
+          // sport/description/city/max_members/is_open added by migration
         })
         .select('id')
         .single();
 
     final teamId = teamData['id'] as String;
 
-    // 2. Auto-enroll creator as captain (no status column).
+    // Auto-enroll creator as captain.
     await _client.from('team_members').insert({
       'team_id': teamId,
       'user_id': createdBy,
       'role': TeamMemberRole.captain.dbValue,
     });
 
-    // 3. Re-fetch full row with member join.
+    // Re-fetch full row with member join.
     return getTeamById(teamId: teamId);
   }
 

@@ -4,7 +4,7 @@ import '../../domain/entities/match_status.dart';
 /// Data model extending [Match] with JSON serialisation for Supabase rows.
 ///
 /// Schema: matches(id, created_by, venue_id, title, sport, description,
-///                  location_note, start_datetime, max_players, status, created_at)
+///                  location_note, scheduled_at, max_players, status, created_at)
 ///
 /// The datasource joins `venues(name)` and `match_players(count)` so the
 /// denormalised display fields (venueName, currentPlayerCount) are populated
@@ -33,17 +33,27 @@ class MatchModel extends Match {
     // Active player count from aggregate or joined count
     final int playerCount = _resolvePlayerCount(json);
 
+    // Column name compatibility:
+    //   Pre-migration DB:  organizer_id | start_datetime
+    //   Post-migration DB: created_by   | scheduled_at
+    final createdBy =
+        (json['created_by'] ?? json['organizer_id']) as String? ?? '';
+    final scheduledRaw =
+        (json['scheduled_at'] ?? json['start_datetime']) as String?;
+
     return MatchModel(
       id: json['id'] as String,
-      createdBy: json['created_by'] as String,
+      createdBy: createdBy,
       venueId: json['venue_id'] as String?,
-      title: json['title'] as String,
-      sport: json['sport'] as String,
+      // title does not exist pre-migration — fall back to sport name
+      title: (json['title'] as String?) ?? (json['sport'] as String? ?? ''),
+      sport: json['sport'] as String? ?? '',
       description: json['description'] as String?,
       locationNote: json['location_note'] as String?,
-      scheduledAt:
-          DateTime.parse(json['start_datetime'] as String).toLocal(),
-      maxPlayers: json['max_players'] as int,
+      scheduledAt: scheduledRaw != null
+          ? DateTime.parse(scheduledRaw).toLocal()
+          : DateTime.now(),
+      maxPlayers: json['max_players'] as int? ?? 10,
       status: MatchStatus.fromString(json['status'] as String?),
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'] as String).toLocal()
@@ -83,7 +93,7 @@ class MatchModel extends Match {
       'sport': sport,
       if (description != null) 'description': description,
       if (locationNote != null) 'location_note': locationNote,
-      'start_datetime': scheduledAt.toUtc().toIso8601String(),
+      'scheduled_at': scheduledAt.toUtc().toIso8601String(),
       'max_players': maxPlayers,
       'status': MatchStatus.open.dbValue,
     };

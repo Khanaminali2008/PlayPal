@@ -22,13 +22,18 @@ class MatchPlayerModel extends MatchPlayer {
     // Nested profile row from Supabase join: profiles(full_name)
     final profileJson = json['profiles'] as Map<String, dynamic>?;
 
+    // joined_at may not exist before migration — fall back to created_at.
+    final joinedRaw = (json['joined_at'] ?? json['created_at']) as String?;
+
     return MatchPlayerModel(
       id: json['id'] as String,
       matchId: json['match_id'] as String,
       userId: json['user_id'] as String,
       role: MatchPlayerRole.fromString(json['role'] as String?),
       status: MatchPlayerStatus.fromString(json['status'] as String?),
-      joinedAt: DateTime.parse(json['joined_at'] as String).toLocal(),
+      joinedAt: joinedRaw != null
+          ? DateTime.parse(joinedRaw).toLocal()
+          : DateTime.now(),
       displayName: profileJson?['full_name'] as String?,
     );
   }

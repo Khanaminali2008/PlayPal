@@ -1,24 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/routes.dart';
-import '../../../../app/theme.dart';
-import '../../../../features/auth/presentation/providers/auth_provider.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/entities/profile.dart';
+import '../../domain/entities/skill_level.dart';
 import '../../domain/entities/user_sport.dart';
 import '../providers/profile_provider.dart';
-import '../widgets/profile_avatar.dart';
-import '../widgets/sport_card.dart';
 
 /// Main profile screen.
-///
-/// - Loads profile + sports on first render via [profileNotifierProvider] and
-///   [userSportsNotifierProvider].
-/// - Displays user info and a list of sports.
-/// - FAB navigates to [EditProfileScreen].
-/// - Each sport card has an edit button that opens [AddSportScreen] in edit
-///   mode.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -26,401 +19,490 @@ class ProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends ConsumerState<ProfileScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _animController;
-  late final Animation<double> _fadeAnimation;
-  late final Animation<Offset> _slideAnimation;
-
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String? _userId;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
-    _fadeAnimation = CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOut,
-    );
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.06),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _animController, curve: Curves.easeOut));
-    _animController.forward();
-
-    // Trigger data load after first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadData());
   }
 
-  @override
-  void dispose() {
-    _animController.dispose();
-    super.dispose();
-  }
-
   void _loadData() {
-    final authState = ref.read(authStateProvider);
-    final user = authState.valueOrNull;
+    final user = ref.read(authStateProvider).valueOrNull;
     if (user == null) return;
-
     _userId = user.id;
     ref.read(profileNotifierProvider.notifier).loadProfile(user.id);
     ref.read(userSportsNotifierProvider.notifier).loadSports(user.id);
   }
 
-  void _navigateToEditProfile(Profile? current) {
-    context.push(AppRoutes.editProfile, extra: current);
-  }
-
-  void _navigateToAddSport({UserSport? sport}) {
-    context.push(AppRoutes.addSport, extra: sport);
+  Future<void> _refresh() async {
+    if (_userId != null) {
+      ref.read(profileNotifierProvider.notifier).loadProfile(_userId!);
+      ref.read(userSportsNotifierProvider.notifier).loadSports(_userId!);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final profileAsync = ref.watch(profileNotifierProvider);
     final sportsAsync = ref.watch(userSportsNotifierProvider);
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: const Color(0xFFF8F8F8),
       appBar: AppBar(
-        backgroundColor: theme.scaffoldBackgroundColor,
+        backgroundColor: Colors.white,
         elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text(
           'Profile',
-          style: theme.textTheme.titleLarge,
+          style: GoogleFonts.inter(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
         ),
         actions: [
-          // Edit profile action
           profileAsync.maybeWhen(
-            data: (profile) => IconButton(
-              icon: Icon(Icons.edit_rounded, color: cs.primary),
-              tooltip: 'Edit profile',
-              onPressed: () => _navigateToEditProfile(profile),
+            data: (p) => IconButton(
+              icon: const Icon(Icons.edit_rounded, color: AppColors.primary),
+              onPressed: () => context.push(AppRoutes.editProfile, extra: p),
             ),
             orElse: () => const SizedBox.shrink(),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'add_sport_fab',
-        onPressed: () => _navigateToAddSport(),
-        backgroundColor: cs.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Sport'),
-      ),
-      body: FadeTransition(
-        opacity: _fadeAnimation,
-        child: SlideTransition(
-          position: _slideAnimation,
-          child: RefreshIndicator(
-            color: cs.primary,
-            onRefresh: () async {
-              if (_userId != null) {
-                ref
-                    .read(profileNotifierProvider.notifier)
-                    .loadProfile(_userId!);
-                ref
-                    .read(userSportsNotifierProvider.notifier)
-                    .loadSports(_userId!);
-              }
-            },
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                // ── Profile header ───────────────────────────────────────────
-                SliverToBoxAdapter(
-                  child: _buildProfileHeader(
-                    context,
-                    profileAsync,
-                    isDark,
-                    cs,
-                    theme,
-                  ),
-                ),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _refresh,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 16),
 
-                // ── Sports section ───────────────────────────────────────────
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.sports_rounded,
-                          color: cs.primary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'My Sports',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const Spacer(),
-                        sportsAsync.maybeWhen(
-                          data: (s) => Text(
-                            '${s.length} sport${s.length == 1 ? '' : 's'}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: cs.onSurface.withOpacity(0.5),
-                            ),
-                          ),
-                          orElse: () => const SizedBox.shrink(),
-                        ),
-                      ],
+              // ── Header card (teal) ─────────────────────────────────────────
+              _HeaderCard(
+                profileAsync: profileAsync,
+                sportsAsync: sportsAsync,
+                onEdit: () => context.push(
+                  AppRoutes.editProfile,
+                  extra: profileAsync.valueOrNull,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // ── My Sports card ─────────────────────────────────────────────
+              _MySportsCard(
+                sportsAsync: sportsAsync,
+                onAddSport: () => context.push(AppRoutes.addSport),
+                onEditSport: (s) => context.push(AppRoutes.addSport, extra: s),
+              ),
+              const SizedBox(height: 16),
+
+              // ── Quick links card ───────────────────────────────────────────
+              _QuickLinksCard(
+                onBookings: () => context.go(AppRoutes.bookings),
+                onMatches: () => context.go(AppRoutes.matches),
+                onEditProfile: () => context.push(
+                  AppRoutes.editProfile,
+                  extra: profileAsync.valueOrNull,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // ── Sign Out ───────────────────────────────────────────────────
+              Center(
+                child: TextButton.icon(
+                  onPressed: () async {
+                    await ref.read(authControllerProvider.notifier).logout();
+                  },
+                  icon: const Icon(Icons.logout_rounded, color: AppColors.error, size: 18),
+                  label: Text(
+                    'Sign Out',
+                    style: GoogleFonts.inter(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.error,
                     ),
                   ),
                 ),
-
-                _buildSportsList(context, sportsAsync, theme),
-
-                const SliverPadding(padding: EdgeInsets.only(bottom: 100)),
-              ],
-            ),
+              ),
+              const SizedBox(height: 32),
+            ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildProfileHeader(
-    BuildContext context,
-    AsyncValue<Profile?> profileAsync,
-    bool isDark,
-    ColorScheme cs,
-    ThemeData theme,
-  ) {
+// ── Header Card ───────────────────────────────────────────────────────────────
+
+class _HeaderCard extends StatelessWidget {
+  final AsyncValue<Profile?> profileAsync;
+  final AsyncValue<List<UserSport>> sportsAsync;
+  final VoidCallback onEdit;
+
+  const _HeaderCard({
+    required this.profileAsync,
+    required this.sportsAsync,
+    required this.onEdit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.all(20),
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark ? AppTheme.darkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? AppTheme.borderDark : AppTheme.borderLight,
-        ),
-        boxShadow: isDark
-            ? []
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.06),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+        color: const Color(0xFFE0F7F5),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: profileAsync.when(
         loading: () => const Center(
           child: Padding(
             padding: EdgeInsets.all(24),
-            child: CircularProgressIndicator(),
+            child: CircularProgressIndicator(color: AppColors.primary),
           ),
         ),
-        error: (e, _) => _ErrorTile(message: e.toString()),
-        data: (profile) => _ProfileInfo(
-          profile: profile,
-          theme: theme,
-          cs: cs,
+        error: (e, _) => Center(
+          child: Text(e.toString(),
+              style: GoogleFonts.inter(color: AppColors.error, fontSize: 13)),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSportsList(
-    BuildContext context,
-    AsyncValue<List<UserSport>> sportsAsync,
-    ThemeData theme,
-  ) {
-    return sportsAsync.when(
-      loading: () => const SliverFillRemaining(
-        hasScrollBody: false,
-        child: Center(child: CircularProgressIndicator()),
-      ),
-      error: (e, _) => SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: _ErrorTile(message: e.toString()),
-        ),
-      ),
-      data: (sports) {
-        if (sports.isEmpty) {
-          return SliverToBoxAdapter(
-            child: _EmptySportsPlaceholder(theme: theme),
-          );
-        }
-        return SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: SportCard(
-                sport: sports[index],
-                onEdit: () => _navigateToAddSport(sport: sports[index]),
-              ),
+        data: (profile) => Column(
+          children: [
+            // Avatar with edit icon
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                _ProfileAvatar(name: profile?.fullName, radius: 40),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: GestureDetector(
+                    onTap: onEdit,
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.edit_rounded, size: 14, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            childCount: sports.length,
-          ),
-        );
-      },
+            const SizedBox(height: 12),
+
+            // Name
+            Text(
+              profile?.fullName?.isNotEmpty == true ? profile!.fullName! : 'No name set',
+              style: GoogleFonts.inter(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+
+            // City
+            if (profile?.city?.isNotEmpty == true) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.location_on_rounded, size: 13, color: AppColors.primary),
+                  const SizedBox(width: 3),
+                  Text(
+                    profile!.city!,
+                    style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
+
+            // Stats row
+            sportsAsync.maybeWhen(
+              data: (sports) => _StatsRow(sportsCount: sports.length),
+              orElse: () => const _StatsRow(sportsCount: 0),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-// ── Sub-widgets ────────────────────────────────────────────────────────────────
+class _StatsRow extends StatelessWidget {
+  final int sportsCount;
+  const _StatsRow({required this.sportsCount});
 
-class _ProfileInfo extends StatelessWidget {
-  final Profile? profile;
-  final ThemeData theme;
-  final ColorScheme cs;
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const _StatItem(value: '0', label: 'Matches'),
+          _divider(),
+          const _StatItem(value: '0', label: 'Teams'),
+          _divider(),
+          _StatItem(value: '$sportsCount', label: 'Sports'),
+        ],
+      ),
+    );
+  }
 
-  const _ProfileInfo({
-    required this.profile,
-    required this.theme,
-    required this.cs,
+  Widget _divider() => Container(width: 1, height: 32, color: const Color(0xFFB2DFDB));
+}
+
+class _StatItem extends StatelessWidget {
+  final String value;
+  final String label;
+  const _StatItem({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: GoogleFonts.inter(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
+            ),
+          ),
+          Text(
+            label,
+            style: GoogleFonts.inter(fontSize: 11, color: AppColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── My Sports Card ────────────────────────────────────────────────────────────
+
+class _MySportsCard extends StatelessWidget {
+  final AsyncValue<List<UserSport>> sportsAsync;
+  final VoidCallback onAddSport;
+  final ValueChanged<UserSport> onEditSport;
+
+  const _MySportsCard({
+    required this.sportsAsync,
+    required this.onAddSport,
+    required this.onEditSport,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        ProfileAvatar(name: profile?.fullName, radius: 44),
-        const SizedBox(height: 16),
-        Text(
-          profile?.fullName?.isNotEmpty == true
-              ? profile!.fullName!
-              : 'No name set',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        if (profile?.city?.isNotEmpty == true) ...[
-          const SizedBox(height: 6),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(color: Color(0x08000000), blurRadius: 8, offset: Offset(0, 2)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header row
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.location_on_rounded, size: 14, color: cs.primary),
-              const SizedBox(width: 4),
               Text(
-                profile!.city!,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: cs.onSurface.withOpacity(0.7),
+                'My Sports',
+                style: GoogleFonts.inter(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: onAddSport,
+                child: Text(
+                  '+ Add Sport',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 12),
+
+          // Sports list
+          sportsAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+            error: (e, _) => Text(e.toString(),
+                style: GoogleFonts.inter(fontSize: 13, color: AppColors.error)),
+            data: (sports) {
+              if (sports.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Center(
+                    child: Text(
+                      'No sports added yet',
+                      style: GoogleFonts.inter(fontSize: 13, color: AppColors.textHint),
+                    ),
+                  ),
+                );
+              }
+              return Column(
+                children: sports
+                    .map((s) => _SportRow(sport: s, onEdit: () => onEditSport(s)))
+                    .toList(),
+              );
+            },
+          ),
         ],
-        const SizedBox(height: 20),
-        const Divider(height: 1),
-        const SizedBox(height: 20),
-        _InfoRow(
-          icon: Icons.phone_rounded,
-          label: 'Phone',
-          value: profile?.phone,
-        ),
-        const SizedBox(height: 12),
-        _InfoRow(
-          icon: Icons.location_city_rounded,
-          label: 'City',
-          value: profile?.city,
-        ),
-      ],
+      ),
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String? value;
+class _SportRow extends StatelessWidget {
+  final UserSport sport;
+  final VoidCallback onEdit;
+  const _SportRow({required this.sport, required this.onEdit});
 
-  const _InfoRow({
-    required this.icon,
-    required this.label,
-    this.value,
+  String _emojiFor(String name) {
+    return switch (name.toLowerCase()) {
+      'football' => '⚽',
+      'cricket' => '🏏',
+      'basketball' => '🏀',
+      'tennis' => '🎾',
+      'badminton' => '🏸',
+      'volleyball' => '🏐',
+      'hockey' => '🏑',
+      'swimming' => '🏊',
+      'running' => '🏃',
+      'table tennis' => '🏓',
+      _ => '🏆',
+    };
+  }
+
+  Color _badgeColor(SkillLevel level) {
+    return switch (level) {
+      SkillLevel.beginner => const Color(0xFF9E9E9E),
+      SkillLevel.intermediate => const Color(0xFF1565C0),
+      SkillLevel.advanced => const Color(0xFFE65100),
+      SkillLevel.expert => AppColors.primary,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Text(_emojiFor(sport.sportName), style: const TextStyle(fontSize: 22)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              sport.sportName,
+              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: _badgeColor(sport.skillLevel).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(100),
+            ),
+            child: Text(
+              sport.skillLevel.label,
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: _badgeColor(sport.skillLevel),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: onEdit,
+            child: const Icon(Icons.edit_outlined, size: 16, color: AppColors.textHint),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Quick Links Card ──────────────────────────────────────────────────────────
+
+class _QuickLinksCard extends StatelessWidget {
+  final VoidCallback onBookings;
+  final VoidCallback onMatches;
+  final VoidCallback onEditProfile;
+
+  const _QuickLinksCard({
+    required this.onBookings,
+    required this.onMatches,
+    required this.onEditProfile,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final hasValue = value?.isNotEmpty == true;
-
-    return Row(
-      children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: cs.primary.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, color: cs.primary, size: 17),
-        ),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurface.withOpacity(0.5),
-                fontSize: 11,
-              ),
-            ),
-            Text(
-              hasValue ? value! : '—',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: hasValue
-                    ? cs.onSurface
-                    : cs.onSurface.withOpacity(0.4),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _EmptySportsPlaceholder extends StatelessWidget {
-  final ThemeData theme;
-
-  const _EmptySportsPlaceholder({required this.theme});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(color: Color(0x08000000), blurRadius: 8, offset: Offset(0, 2)),
+        ],
+      ),
       child: Column(
         children: [
-          Icon(
-            Icons.sports_rounded,
-            size: 56,
-            color: cs.onSurface.withOpacity(0.2),
+          _QuickLinkTile(
+            icon: Icons.calendar_today_rounded,
+            label: 'My Bookings',
+            onTap: onBookings,
+            isFirst: true,
           ),
-          const SizedBox(height: 14),
-          Text(
-            'No sports added yet',
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: cs.onSurface.withOpacity(0.4),
-              fontWeight: FontWeight.w500,
-            ),
+          const _TileDivider(),
+          _QuickLinkTile(
+            icon: Icons.sports_rounded,
+            label: 'My Matches',
+            onTap: onMatches,
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Tap "Add Sport" to get started.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: cs.onSurface.withOpacity(0.35),
-            ),
+          const _TileDivider(),
+          _QuickLinkTile(
+            icon: Icons.edit_rounded,
+            label: 'Edit Profile',
+            onTap: onEditProfile,
+          ),
+          const _TileDivider(),
+          _QuickLinkTile(
+            icon: Icons.settings_rounded,
+            label: 'Settings',
+            onTap: () {},
+          ),
+          const _TileDivider(),
+          _QuickLinkTile(
+            icon: Icons.help_outline_rounded,
+            label: 'Help & Support',
+            onTap: () {},
+            isLast: true,
           ),
         ],
       ),
@@ -428,32 +510,107 @@ class _EmptySportsPlaceholder extends StatelessWidget {
   }
 }
 
-class _ErrorTile extends StatelessWidget {
-  final String message;
+class _QuickLinkTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool isFirst;
+  final bool isLast;
 
-  const _ErrorTile({required this.message});
+  const _QuickLinkTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.isFirst = false,
+    this.isLast = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cs.error.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cs.error.withOpacity(0.3)),
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.vertical(
+        top: isFirst ? const Radius.circular(16) : Radius.zero,
+        bottom: isLast ? const Radius.circular(16) : Radius.zero,
       ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline_rounded, color: cs.error, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: cs.error, fontSize: 13),
-            ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.vertical(
+          top: isFirst ? const Radius.circular(16) : Radius.zero,
+          bottom: isLast ? const Radius.circular(16) : Radius.zero,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 16, color: AppColors.primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textHint),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TileDivider extends StatelessWidget {
+  const _TileDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Divider(height: 1, indent: 60, endIndent: 0, color: Color(0xFFF0F0F0));
+  }
+}
+
+// ── Profile Avatar ────────────────────────────────────────────────────────────
+
+class _ProfileAvatar extends StatelessWidget {
+  final String? name;
+  final double radius;
+
+  const _ProfileAvatar({this.name, required this.radius});
+
+  String get _initials {
+    if (name == null || name!.trim().isEmpty) return '?';
+    final words = name!.trim().split(' ');
+    if (words.length >= 2) {
+      return '${words[0][0]}${words[1][0]}'.toUpperCase();
+    }
+    return words[0][0].toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: AppColors.primary,
+      child: Text(
+        _initials,
+        style: GoogleFonts.inter(
+          fontSize: radius * 0.6,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
       ),
     );
   }

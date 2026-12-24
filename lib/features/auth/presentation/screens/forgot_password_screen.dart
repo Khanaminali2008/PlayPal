@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/constants.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/validators/form_validators.dart';
+import '../../../../shared/widgets/app_button.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_error_banner.dart';
 import '../widgets/auth_text_field.dart';
@@ -24,6 +28,16 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(authControllerProvider.notifier).clearError();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     super.dispose();
@@ -40,17 +54,15 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
-            'Reset link sent! Check your inbox.',
-          ),
-          backgroundColor: Theme.of(context).colorScheme.primary,
+          content: const Text('Reset link sent! Check your inbox.'),
+          backgroundColor: AppColors.primary,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppConstants.borderRadiusMd),
+            borderRadius:
+                BorderRadius.circular(AppConstants.borderRadiusMd),
           ),
         ),
       );
-      // Use GoRouter to pop — never Navigator.pop inside a GoRouter app.
       if (mounted) context.pop();
     }
   }
@@ -62,67 +74,91 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     final errorMessage =
         authState.hasError ? authState.error.toString() : null;
 
-    final theme = Theme.of(context);
-
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: AppColors.textPrimary,
+          ),
+          onPressed: isLoading ? null : () => context.pop(),
+        ),
         title: Text(
           'Reset Password',
-          style: theme.textTheme.titleLarge,
-        ),
-        // GoRouter back button is automatically wired via context.pop()
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: isLoading ? null : () => context.pop(),
+          style: GoogleFonts.inter(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
         ),
       ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingLg,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Form(
               key: _formKey,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Icon
-                  Icon(
-                    Icons.lock_reset_rounded,
-                    size: 72,
-                    color: theme.colorScheme.primary,
+                  // ── Illustration ─────────────────────────────────────────
+                  Center(
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.lock_reset_rounded,
+                        color: Colors.white,
+                        size: 36,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: AppConstants.spacingMd),
+                  const SizedBox(height: 24),
 
-                  // Heading
+                  // ── Title ────────────────────────────────────────────────
                   Text(
                     'Forgot Password?',
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.titleLarge?.copyWith(fontSize: 28),
+                    style: GoogleFonts.inter(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                  const SizedBox(height: AppConstants.spacingXs),
+                  const SizedBox(height: 10),
 
-                  // Description
+                  // ── Subtitle ─────────────────────────────────────────────
                   Text(
-                    'Enter your email and we\'ll send you a link to reset your password.',
+                    "Enter your email and we'll send you a link to reset your password.",
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
+                    style: GoogleFonts.inter(
+                      fontSize: 14,
+                      color: AppColors.textSecondary,
+                      height: 1.5,
+                    ),
                   ),
-                  const SizedBox(height: AppConstants.spacingXl),
+                  const SizedBox(height: 32),
 
-                  // Error banner
+                  // ── Error banner ─────────────────────────────────────────
                   AuthErrorBanner(message: errorMessage),
                   AnimatedSize(
                     duration: const Duration(milliseconds: 250),
                     child: SizedBox(
-                      height:
-                          errorMessage != null ? AppConstants.spacingMd : 0,
+                      height: errorMessage != null ? 12 : 0,
                     ),
                   ),
 
-                  // Email
+                  // ── Email field ──────────────────────────────────────────
                   AuthTextField(
                     controller: _emailController,
                     labelText: 'Email Address',
@@ -133,47 +169,33 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                     autofillHints: const [AutofillHints.email],
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _submit(),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Email is required';
-                      }
-                      if (!RegExp(
-                        r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,}$',
-                      ).hasMatch(value.trim())) {
-                        return 'Enter a valid email address';
-                      }
-                      return null;
-                    },
+                    validator: FormValidators.validateEmail,
                   ),
-                  const SizedBox(height: AppConstants.spacingLg),
+                  const SizedBox(height: 24),
 
-                  // Primary action
-                  ElevatedButton(
+                  // ── Send Reset Link button ────────────────────────────────
+                  AppButton(
+                    label: 'Send Reset Link',
                     onPressed: isLoading ? null : _submit,
-                    child: isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Send Reset Link'),
+                    isLoading: isLoading,
                   ),
-                  const SizedBox(height: AppConstants.spacingMd),
+                  const SizedBox(height: 12),
 
-                  // Cancel
-                  TextButton(
-                    onPressed: isLoading ? null : () => context.pop(),
-                    child: Text(
-                      'Cancel',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
+                  // ── Cancel ───────────────────────────────────────────────
+                  Center(
+                    child: TextButton(
+                      onPressed: isLoading ? null : () => context.pop(),
+                      child: Text(
+                        'Cancel',
+                        style: GoogleFonts.inter(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
                     ),
                   ),
+                  const SizedBox(height: 24),
                 ],
               ),
             ),

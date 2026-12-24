@@ -1,5 +1,7 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
+import 'constants.dart';
+
 class Env {
   /// Loads the environment file `.env`
   static Future<void> init() async {
@@ -22,6 +24,19 @@ class Env {
       throw Exception('SUPABASE_ANON_KEY environment variable is missing.');
     }
     return key;
+  }
+
+  /// Deep-link redirect URL used for Supabase Auth callbacks
+  /// (email verification & password recovery).
+  ///
+  /// Defaults to [AppConstants.authRedirectUrl] (`playpal://auth-callback`)
+  /// and can be overridden via `AUTH_REDIRECT_URL` in `.env`.
+  static String get authRedirectUrl {
+    final custom = dotenv.env['AUTH_REDIRECT_URL']?.trim();
+    if (custom != null && custom.isNotEmpty) {
+      return custom;
+    }
+    return AppConstants.authRedirectUrl;
   }
 
   /// Get the application run mode

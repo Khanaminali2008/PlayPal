@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../app/routes.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/empty_state.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/entities/booking.dart';
 import '../../domain/entities/booking_status.dart';
 import '../providers/booking_provider.dart';
 import '../widgets/booking_card.dart';
 
-/// Booking history screen — shows all bookings for the current user,
-/// grouped into active (pending/confirmed) and past (completed/cancelled).
+/// Booking history screen — shows all bookings for the current user.
 class BookingsScreen extends ConsumerStatefulWidget {
   const BookingsScreen({super.key});
 
@@ -44,41 +46,73 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final bookingsAsync = ref.watch(bookingHistoryNotifierProvider);
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: const Color(0xFFF8F8F8),
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text(
           'My Bookings',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
+          style: GoogleFonts.inter(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
             onPressed: _load,
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: cs.primary,
-          unselectedLabelColor: cs.onSurface.withValues(alpha: 0.5),
-          indicatorColor: cs.primary,
-          indicatorSize: TabBarIndicatorSize.label,
-          tabs: const [
-            Tab(text: 'Upcoming'),
-            Tab(text: 'History'),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Container(
+            color: Colors.white,
+            child: TabBar(
+              controller: _tabController,
+              labelColor: AppColors.primary,
+              unselectedLabelColor: AppColors.textSecondary,
+              indicatorColor: AppColors.primary,
+              indicatorWeight: 2,
+              indicatorSize: TabBarIndicatorSize.label,
+              labelStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
+              unselectedLabelStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500),
+              tabs: const [Tab(text: 'Upcoming'), Tab(text: 'History')],
+            ),
+          ),
         ),
       ),
       body: bookingsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => _ErrorView(message: e.toString(), onRetry: _load),
+        loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+        error: (e, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline_rounded, size: 52, color: AppColors.error),
+                const SizedBox(height: 12),
+                Text(e.toString(),
+                    style: GoogleFonts.inter(fontSize: 13, color: AppColors.error),
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         data: (bookings) {
           final upcoming = bookings
               .where((b) =>
@@ -96,17 +130,17 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen>
             children: [
               _BookingList(
                 bookings: upcoming,
-                emptyMessage: 'No upcoming bookings',
+                emptyEmoji: '📅',
+                emptyTitle: 'No upcoming bookings',
                 emptySubtitle: 'Book a court to get started',
-                emptyIcon: Icons.event_available_rounded,
-                onTap: (b) => _openDetail(b),
+                onTap: _openDetail,
               ),
               _BookingList(
                 bookings: past,
-                emptyMessage: 'No past bookings',
-                emptySubtitle: 'Your completed bookings will appear here',
-                emptyIcon: Icons.history_rounded,
-                onTap: (b) => _openDetail(b),
+                emptyEmoji: '🗓️',
+                emptyTitle: 'No past bookings',
+                emptySubtitle: 'Your completed bookings appear here',
+                onTap: _openDetail,
               ),
             ],
           );
@@ -116,120 +150,42 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen>
   }
 
   void _openDetail(Booking booking) {
-    context.push(
-      '${AppRoutes.bookings}/${booking.id}',
-      extra: booking,
-    );
+    context.push('${AppRoutes.bookings}/${booking.id}', extra: booking);
   }
 }
 
-// ── Sub-widgets ────────────────────────────────────────────────────────────────
+// ── Booking list ──────────────────────────────────────────────────────────────
 
 class _BookingList extends StatelessWidget {
   final List<Booking> bookings;
-  final String emptyMessage;
+  final String emptyEmoji;
+  final String emptyTitle;
   final String emptySubtitle;
-  final IconData emptyIcon;
   final ValueChanged<Booking> onTap;
 
   const _BookingList({
     required this.bookings,
-    required this.emptyMessage,
+    required this.emptyEmoji,
+    required this.emptyTitle,
     required this.emptySubtitle,
-    required this.emptyIcon,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     if (bookings.isEmpty) {
-      return _EmptyState(
-        message: emptyMessage,
+      return EmptyStateWidget(
+        emoji: emptyEmoji,
+        title: emptyTitle,
         subtitle: emptySubtitle,
-        icon: emptyIcon,
       );
     }
-
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       itemCount: bookings.length,
-      itemBuilder: (context, index) {
-        final booking = bookings[index];
-        return BookingCard(
-          booking: booking,
-          onTap: () => onTap(booking),
-        );
-      },
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  final String message;
-  final String subtitle;
-  final IconData icon;
-  const _EmptyState({
-    required this.message,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 64, color: cs.onSurface.withValues(alpha: 0.15)),
-          const SizedBox(height: 16),
-          Text(
-            message,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: cs.onSurface.withValues(alpha: 0.5),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: cs.onSurface.withValues(alpha: 0.3),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-  const _ErrorView({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline_rounded, size: 52, color: cs.error),
-            const SizedBox(height: 12),
-            Text(message,
-                style: TextStyle(color: cs.error),
-                textAlign: TextAlign.center),
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Retry'),
-            ),
-          ],
-        ),
+      itemBuilder: (_, i) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: BookingCard(booking: bookings[i], onTap: () => onTap(bookings[i])),
       ),
     );
   }

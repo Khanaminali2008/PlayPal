@@ -20,10 +20,8 @@ class PlayPalApp extends ConsumerWidget {
       title: 'PlayPal',
       debugShowCheckedModeBanner: false,
 
-      // Material 3 theming
+      // Light theme only — dark theme removed.
       theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
 
       // GoRouter
       routerConfig: router,

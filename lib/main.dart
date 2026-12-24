@@ -11,10 +11,16 @@ Future<void> main() async {
   // Load environment variables from .env file
   await Env.init();
 
-  // Initialize Supabase using credentials from .env
+  // Initialize Supabase using credentials from .env with PKCE deep-link
+  // handling enabled so email verification callbacks restore sessions cleanly.
   await Supabase.initialize(
     url: Env.supabaseUrl,
-    anonKey: Env.supabaseAnonKey,
+    publishableKey: Env.supabaseAnonKey,
+    authOptions: const FlutterAuthClientOptions(
+      authFlowType: AuthFlowType.pkce,
+      autoRefreshToken: true,
+      detectSessionInUri: true,
+    ),
   );
 
   runApp(

@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../domain/entities/match_player_role.dart';
+// import removed: match_player_role not used until migration adds the role column
 import '../../domain/entities/match_player_status.dart';
 import '../../domain/entities/match_status.dart';
 import '../models/match_model.dart';
@@ -58,6 +58,8 @@ class MatchRemoteDataSourceImpl implements MatchRemoteDataSource {
           MatchStatus.open.dbValue,
           MatchStatus.full.dbValue,
         ])
+        // Pre-migration column is start_datetime; post-migration is scheduled_at.
+        // MatchModel.fromJson handles both via null-coalescing.
         .order('start_datetime', ascending: true);
 
     return data.map((row) => MatchModel.fromJson(row)).toList();
@@ -65,11 +67,12 @@ class MatchRemoteDataSourceImpl implements MatchRemoteDataSource {
 
   @override
   Future<List<MatchModel>> getMatchesByUser({required String userId}) async {
-    // Fetch matches created by the user.
+    // Pre-migration: creator column is 'organizer_id'.
+    // Post-migration: renamed to 'created_by'.
     final created = await _client
         .from('matches')
         .select(_matchSelect)
-        .eq('created_by', userId)
+        .eq('organizer_id', userId)
         .order('start_datetime', ascending: false);
 
     // Fetch matches the user has joined as an active player.
@@ -119,7 +122,7 @@ class MatchRemoteDataSourceImpl implements MatchRemoteDataSource {
         .select('*, profiles(full_name)')
         .eq('match_id', matchId)
         .eq('status', MatchPlayerStatus.active.dbValue)
-        .order('joined_at', ascending: true);
+        .order('created_at', ascending: true);
 
     return data.map((row) => MatchPlayerModel.fromJson(row)).toList();
   }
@@ -137,17 +140,17 @@ class MatchRemoteDataSourceImpl implements MatchRemoteDataSource {
     String? description,
     String? locationNote,
   }) async {
-    // 1. Insert match row.
+    // Insert match — use current DB column names (pre-migration).
+    // After migration runs, column names become created_by / scheduled_at.
     final matchData = await _client
         .from('matches')
         .insert({
-          'created_by': createdBy,
+          'organizer_id': createdBy,   // renamed to created_by by migration
           if (venueId != null) 'venue_id': venueId,
-          'title': title,
+          // 'title' column added by migration — omitted until then
           'sport': sport,
           if (description != null) 'description': description,
-          if (locationNote != null) 'location_note': locationNote,
-          'start_datetime': scheduledAt.toUtc().toIso8601String(),
+          'start_datetime': scheduledAt.toUtc().toIso8601String(), // renamed by migration
           'max_players': maxPlayers,
           'status': MatchStatus.open.dbValue,
         })
@@ -156,15 +159,15 @@ class MatchRemoteDataSourceImpl implements MatchRemoteDataSource {
 
     final matchId = matchData['id'] as String;
 
-    // 2. Auto-enroll creator as the organizer player.
+    // Auto-enroll creator as a player.
+    // 'role' column is added by migration — omit until then.
     await _client.from('match_players').insert({
       'match_id': matchId,
       'user_id': createdBy,
-      'role': MatchPlayerRole.organizer.dbValue,
       'status': MatchPlayerStatus.active.dbValue,
     });
 
-    // 3. Re-fetch the full match row with joins.
+    // Re-fetch the full match row with joins.
     return getMatchById(matchId: matchId);
   }
 
@@ -181,7 +184,7 @@ class MatchRemoteDataSourceImpl implements MatchRemoteDataSource {
         .insert({
           'match_id': matchId,
           'user_id': userId,
-          'role': MatchPlayerRole.player.dbValue,
+          // 'role' column added by migration — omit until then.
           'status': MatchPlayerStatus.active.dbValue,
         })
         .select('*, profiles(full_name)')

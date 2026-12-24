@@ -12,10 +12,15 @@ class SupabaseService {
       await Env.init();
       debugPrint('Environment configuration loaded successfully.');
 
-      // 2. Initialize the Supabase client
+      // 2. Initialize the Supabase client with PKCE auth deep-link support
       await Supabase.initialize(
         url: Env.supabaseUrl,
         publishableKey: Env.supabaseAnonKey,
+        authOptions: const FlutterAuthClientOptions(
+          authFlowType: AuthFlowType.pkce,
+          autoRefreshToken: true,
+          detectSessionInUri: true,
+        ),
       );
       debugPrint('Supabase client initialized successfully.');
     } catch (e, stackTrace) {
